@@ -1,0 +1,2 @@
+name,features,val_pr_auc,precision,recall,f1
+baseline,payment_format payment_currency hour amount_vs_typical same_bank same_account,0.0778,0.1512,0.1717,0.1608
