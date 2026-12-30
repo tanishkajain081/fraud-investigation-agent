@@ -1,4 +1,4 @@
-# Day 1: get to know the data
+# Questions about the data
 
 Answer these yourself and write the results under "Findings" in the README. Run each query with:
 

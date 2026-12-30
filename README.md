@@ -1,6 +1,6 @@
 # Fraud Investigation Agent
 
-**Status: in progress (day 1 of 7).**
+**Status: in progress.**
 
 The goal: a model flags suspicious payments, then an AI agent investigates each one and writes a short report in which every claim points to evidence.
 
