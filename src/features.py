@@ -3,7 +3,7 @@ import duckdb
 import pandas as pd
 
 CATEGORIES = ["payment_format", "payment_currency"]
-NUMBERS = ["hour", "amount_vs_typical", "same_bank", "same_account", "round_amount"]
+NUMBERS = ["hour", "amount_vs_typical", "same_bank", "same_account"]
 FEATURES = CATEGORIES + NUMBERS
 
 # The date is left out on purpose: the model should learn behaviour, not the calendar.
@@ -22,7 +22,6 @@ SELECT t.payment_format,
        ln(1 + t.amount_paid::DOUBLE) - typical_amount    AS amount_vs_typical,
        (t.from_bank = t.to_bank)::TINYINT                AS same_bank,
        (t.from_account = t.to_account)::TINYINT          AS same_account,
-       (t.amount_paid % 100 = 0)::TINYINT                AS round_amount,
        t.is_laundering
 FROM transactions t LEFT JOIN typical USING (payment_currency)
 WHERE t.split = ?
