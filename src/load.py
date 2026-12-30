@@ -48,6 +48,7 @@ def load(csv_path: Path, db_path: Path) -> None:
                            to_bank || '-' || to_account AS to_account
                        )
                 FROM raw
+                WHERE ts < TIMESTAMP '2022-09-11'  -- later days are almost all laundering
             ),
             cuts AS (
                 SELECT quantile_disc(ts, 0.6) AS train_end,
