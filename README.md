@@ -24,4 +24,10 @@ python -m pytest
 
 ## Findings
 
-_To be written by me after Day 1._
+1. **Laundering is very rare.** Only 5,177 of 5,078,345 payments (about 1 in 981). A model that flags nothing would be 99.9% accurate, so I use precision and recall instead.
+2. **ACH is the riskiest payment type**, with ___% laundering. Flagging every ACH payment would still give very low precision. Wire and Reinvestment show none, which comes from how the synthetic data was made.
+3. **The last days are misleading.** After 10 September almost all normal payments stop, so I removed 1,108 payments, 59% of which were laundering. Otherwise a model could cheat using the date.
+4. **Paying many accounts is not proof of laundering.** The top sender paid ___ accounts, but its laundering rate was only ___%.
+5. **I split by time**, so the model learns from the past and is tested on the future, as a bank would use it.
+
+I used AI tools for parts of the code and for guidance. I ran the analysis and checked the results myself.
