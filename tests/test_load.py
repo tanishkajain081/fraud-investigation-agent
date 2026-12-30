@@ -45,3 +45,17 @@ def test_same_account_number_at_two_banks_stays_separate(db_path):
         bank = db.execute("SELECT DISTINCT from_bank FROM transactions").fetchall()
     assert shared == 0
     assert bank == [("010",)]  # leading zeros are kept
+
+
+def test_very_large_yen_payment_is_kept_exactly(tmp_path):
+    # Real row from the dataset: over 1 trillion yen in one payment.
+    csv_path = tmp_path / "large.csv"
+    csv_path.write_text(
+        f"{HEADER}\n2022/09/06 17:49,019925,803D95360,0210185,803DA4620,"
+        "1046302363293.48,Yen,1046302363293.48,Yen,ACH,0\n"
+    )
+    path = tmp_path / "large.duckdb"
+    load(csv_path, path)
+    with duckdb.connect(str(path), read_only=True) as db:
+        amount = db.execute("SELECT amount_paid FROM transactions").fetchone()[0]
+    assert str(amount) == "1046302363293.480000"
