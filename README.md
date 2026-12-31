@@ -31,3 +31,5 @@ python -m pytest
 5. **I split by time**, so the model learns from the past and is tested on the future, as a bank would use it.
 
 I used AI tools for parts of the code and for guidance. I ran the analysis and checked the results myself.
+6. **Account history helped the most.** Adding what each account did in the previous two days raised validation PR-AUC from 0.08 to 0.45. In ACH training payments, laundering was about 16 times more common between accounts with no payment in the previous two days.
+7. **Round amounts did not help.** Only 627 payments were round and one was laundering, so I removed that feature.
