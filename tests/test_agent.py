@@ -4,7 +4,7 @@ import duckdb
 import httpx
 import pytest
 
-from src.agent import AgentError, ask_gemini, investigate
+from src.agent import AgentError, ServiceError, ask_gemini, investigate
 from src.check import problems
 from src.tools import Case
 
@@ -126,3 +126,12 @@ def test_gemini_error_is_reported(monkeypatch):
         lambda r: httpx.Response(400, json={"error": {"message": "bad key"}})))
     with pytest.raises(AgentError, match="bad key"):
         ask_gemini([], client)
+
+
+def test_empty_reply_is_not_treated_as_an_outage(monkeypatch):
+    monkeypatch.setenv("GEMINI_API_KEY", "test-key")
+    client = httpx.Client(transport=httpx.MockTransport(
+        lambda r: httpx.Response(200, json={"candidates": [{"finishReason": "OTHER"}]})))
+    with pytest.raises(AgentError) as caught:
+        ask_gemini([], client)
+    assert not isinstance(caught.value, ServiceError)

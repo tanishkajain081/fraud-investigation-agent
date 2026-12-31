@@ -1,0 +1,4 @@
+id,is_laundering,model_score,verdict,tools,rejected_reports,tokens,seconds
+3105437,1,0.3268,looks_normal,10,0,14955,129.8
+3913697,0,0.0996,suspicious,8,0,9199,63.8
+3587582,1,0.1477,suspicious,10,0,8942,58.6

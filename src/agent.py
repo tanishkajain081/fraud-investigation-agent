@@ -74,11 +74,16 @@ class AgentError(Exception):
     """The investigation could not be finished."""
 
 
-def ask_gemini(messages: list, client: httpx.Client | None = None, wait=time.sleep) -> dict:
-    """Send the conversation and return Gemini's next message."""
+class ServiceError(AgentError):
+    """Gemini itself is unavailable, so the agent isn't to blame."""
+
+
+def ask_gemini(messages: list, client: httpx.Client | None = None, wait=time.sleep,
+               usage: dict | None = None) -> dict:
+    """Send the conversation and return Gemini's next message. Adds token counts to usage."""
     key = os.getenv("GEMINI_API_KEY")
     if not key:
-        raise AgentError("GEMINI_API_KEY is missing. Add it to your .env file.")
+        raise ServiceError("GEMINI_API_KEY is missing. Add it to your .env file.")
     body = {
         "systemInstruction": {"parts": [{"text": RULES}]},
         "contents": messages,
@@ -92,7 +97,7 @@ def ask_gemini(messages: list, client: httpx.Client | None = None, wait=time.sle
         try:
             response = post(url, headers={"x-goog-api-key": key}, json=body, timeout=90)
         except httpx.HTTPError as error:
-            raise AgentError("Could not reach Gemini. Check your internet connection.") from error
+            raise ServiceError("Could not reach Gemini. Check your internet connection.") from error
         if response.status_code not in (429, 503) or delay is None:
             break
         print(f"  Gemini is busy or at its limit. Trying again in {delay} seconds...")
@@ -102,9 +107,13 @@ def ask_gemini(messages: list, client: httpx.Client | None = None, wait=time.sle
             reason = response.json()["error"]["message"]
         except (ValueError, KeyError, TypeError):
             reason = "no details given"
-        raise AgentError(f"Gemini returned an error ({response.status_code}): {reason}")
+        raise ServiceError(f"Gemini returned an error ({response.status_code}): {reason}")
     try:
-        message = response.json()["candidates"][0]["content"]
+        reply = response.json()
+        if usage is not None:
+            usage["tokens"] = (usage.get("tokens", 0)
+                               + reply.get("usageMetadata", {}).get("totalTokenCount", 0))
+        message = reply["candidates"][0]["content"]
         message["parts"]
     except (ValueError, KeyError, IndexError, TypeError) as error:
         raise AgentError("Gemini sent an empty reply. Please try again.") from error
@@ -114,7 +123,7 @@ def ask_gemini(messages: list, client: httpx.Client | None = None, wait=time.sle
 def investigate(case: Case, ask=ask_gemini, log=print) -> dict:
     """Run one investigation and return a report whose evidence has been checked."""
     evidence = [case.payment]
-    used = []
+    used, rejected = [], 0
     messages = [{"role": "user", "parts": [{"text": f"Flagged payment: {case.payment}"}]}]
 
     for _ in range(MAX_STEPS):
@@ -134,7 +143,8 @@ def investigate(case: Case, ask=ask_gemini, log=print) -> dict:
                 if not wrong:
                     return {"payment": case.payment, "verdict": inputs["verdict"],
                             "summary": inputs.get("summary", ""), "claims": inputs["claims"],
-                            "tools_used": used}
+                            "tools_used": used, "rejected_reports": rejected}
+                rejected += 1
                 log(f"  Report rejected: {'; '.join(wrong)}")
                 output = {"rejected": wrong}
             elif name in TOOL_NAMES:
