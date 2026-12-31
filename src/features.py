@@ -4,7 +4,9 @@ import pandas as pd
 
 CATEGORIES = ["payment_format", "payment_currency"]
 NUMBERS = ["hour", "amount_vs_typical", "same_bank", "same_account"]
-FEATURES = CATEGORIES + NUMBERS
+HISTORY = ["sender_sent", "sender_received", "sender_paid_to", "receiver_sent",
+           "receiver_received", "receiver_paid_by", "pair_payments", "paid_back"]
+FEATURES = CATEGORIES + NUMBERS + HISTORY
 
 # The date is left out on purpose: the model should learn behaviour, not the calendar.
 SQL = """
@@ -22,8 +24,11 @@ SELECT t.payment_format,
        ln(1 + t.amount_paid::DOUBLE) - typical_amount    AS amount_vs_typical,
        (t.from_bank = t.to_bank)::TINYINT                AS same_bank,
        (t.from_account = t.to_account)::TINYINT          AS same_account,
+       h.* EXCLUDE (id),
        t.is_laundering
-FROM transactions t LEFT JOIN typical USING (payment_currency)
+FROM transactions t
+JOIN history h ON h.id = t.id
+LEFT JOIN typical USING (payment_currency)
 WHERE t.split = ?
 ORDER BY t.id
 """

@@ -76,6 +76,8 @@ def main() -> None:
     name = sys.argv[1]
     print("Loading features...")
     with duckdb.connect(str(DB_PATH), read_only=True) as db:
+        if not db.execute("SELECT 1 FROM duckdb_tables() WHERE table_name = 'history'").fetchone():
+            sys.exit("No account history yet. Run python -m src.history first.")
         x_train, y_train = load_split(db, "train")
         x_val, y_val = load_split(db, "val")
 

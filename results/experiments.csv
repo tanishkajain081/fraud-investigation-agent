@@ -1,3 +1,4 @@
 name,features,val_pr_auc,precision,recall,f1
 baseline,payment_format payment_currency hour amount_vs_typical same_bank same_account,0.0778,0.1512,0.1717,0.1608
 round_amount,payment_format payment_currency hour amount_vs_typical same_bank same_account round_amount,0.0778,0.1512,0.1717,0.1608
+graph_history,payment_format payment_currency hour amount_vs_typical same_bank same_account sender_sent sender_received sender_paid_to receiver_sent receiver_received receiver_paid_by pair_payments paid_back,0.4484,0.5284,0.4469,0.4842

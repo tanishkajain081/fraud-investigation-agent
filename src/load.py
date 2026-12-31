@@ -28,6 +28,7 @@ COLUMNS = {
 def load(csv_path: Path, db_path: Path) -> None:
     db_path.parent.mkdir(parents=True, exist_ok=True)
     with duckdb.connect(str(db_path)) as db:
+        db.execute("DROP TABLE IF EXISTS history")  # out of date once the data is reloaded
         db.execute(
             """
             CREATE OR REPLACE TABLE transactions AS

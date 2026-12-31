@@ -2,6 +2,7 @@ import duckdb
 import pytest
 
 from src.features import FEATURES, load_split
+from src.history import build
 from src.train import best_threshold, evaluate
 
 
@@ -17,6 +18,7 @@ def db():
             ) AS t(id, ts, from_bank, from_account, to_bank, to_account, amount_paid,
                    payment_currency, payment_format, is_laundering, split)
         """)
+        build(connection)
         yield connection
 
 
