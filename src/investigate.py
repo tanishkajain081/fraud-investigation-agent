@@ -12,6 +12,7 @@ from dotenv import load_dotenv
 
 from src.agent import AgentError, investigate
 from src.load import DB_PATH
+from src.models import ask_model
 from src.tools import Case
 from src.train import FLAGGED_PATH
 
@@ -38,7 +39,7 @@ def main() -> None:
         print(f"{p['amount']:,.2f} {p['currency']} by {p['format']}, {p['time']}"
               f" (model score {score:.2f})\n\nInvestigating:")
         try:
-            report = investigate(case)
+            report = investigate(case, ask=ask_model)
         except AgentError as error:
             sys.exit(f"\n{error}")
 

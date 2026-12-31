@@ -4,7 +4,7 @@ Usage: python -m src.evaluate NAME          (all 50 cases)
        python -m src.evaluate NAME 10       (only the first 10)
 
 NAME labels this version of the agent. Results are saved after every case, so if
-Gemini's limit is reached, run the same command later to carry on.
+the AI service's limit is reached, run the same command later to carry on.
 """
 import csv
 import math
@@ -16,14 +16,15 @@ from pathlib import Path
 import duckdb
 from dotenv import load_dotenv
 
-from src.agent import AgentError, ServiceError, ask_gemini, investigate
+from src.agent import AgentError, ServiceError, investigate
 from src.load import DB_PATH
+from src.models import ask_model
 from src.tools import Case
 from src.train import FLAGGED_PATH
 
 PER_GROUP = 25
 FIELDS = ["id", "is_laundering", "model_score", "verdict", "tools", "rejected_reports",
-          "tokens", "seconds"]
+          "tokens", "seconds", "model"]
 
 
 def choose_cases(db: duckdb.DuckDBPyConnection, flagged_path: Path) -> list[tuple]:
@@ -100,10 +101,11 @@ def show(rows: list[dict]) -> None:
                for key in ("tools", "tokens", "seconds")}
     print(f"\nPer case: {average['tools']:.1f} tools, {average['tokens']:,.0f} tokens, "
           f"{average['seconds']:.0f} seconds")
+    print(f"Models used: {', '.join(sorted({r['model'] for r in rows if r['model']}))}")
     print(f"Reports rejected by the checker: {sum(int(r['rejected_reports']) for r in rows)}")
 
 
-def run(db, cases: list[tuple], path: Path, ask=ask_gemini) -> None:
+def run(db, cases: list[tuple], path: Path, ask=ask_model) -> None:
     done = {int(row["id"]) for row in read_results(path)}
     for number, (payment_id, is_laundering, score) in enumerate(cases, start=1):
         if payment_id in done:
@@ -121,6 +123,7 @@ def run(db, cases: list[tuple], path: Path, ask=ask_gemini) -> None:
             "verdict": report["verdict"], "tools": len(report["tools_used"]),
             "rejected_reports": report["rejected_reports"],
             "tokens": usage.get("tokens", 0), "seconds": f"{time.time() - start:.1f}",
+            "model": usage.get("model", ""),
         })
         # The right answer isn't printed here, so you can judge the verdicts fairly.
         print(f"{number:>3}/{len(cases)}  payment {payment_id}: {report['verdict']}")
@@ -135,6 +138,8 @@ def main() -> None:
         sys.exit("No flagged payments yet. Run python -m src.train graph_history first.")
     load_dotenv()
     path = Path("results") / f"agent_{args[0]}.csv"
+    if any(row.get("model") is None for row in read_results(path)):
+        sys.exit(f"{path} was made by an older version of this test. Please use a new NAME.")
 
     stopped = None
     with duckdb.connect(str(DB_PATH), read_only=True) as db:

@@ -78,44 +78,50 @@ class ServiceError(AgentError):
     """Gemini itself is unavailable, so the agent isn't to blame."""
 
 
-def ask_gemini(messages: list, client: httpx.Client | None = None, wait=time.sleep,
-               usage: dict | None = None) -> dict:
-    """Send the conversation and return Gemini's next message. Adds token counts to usage."""
-    key = os.getenv("GEMINI_API_KEY")
-    if not key:
-        raise ServiceError("GEMINI_API_KEY is missing. Add it to your .env file.")
-    body = {
-        "systemInstruction": {"parts": [{"text": RULES}]},
-        "contents": messages,
-        "tools": [{"functionDeclarations": TOOLS}],
-        "toolConfig": {"functionCallingConfig": {"mode": "ANY"}},
-        "generationConfig": {"temperature": 0},
-    }
-    url = URL.format(model=os.getenv("GEMINI_MODEL", "gemini-3.5-flash"))
+def send(name: str, url: str, headers: dict, body: dict, client=None, wait=time.sleep) -> dict:
+    """Post a request, waiting and retrying when the service is busy."""
     post = (client or httpx).post
     for delay in (5, 20, 60, None):
         try:
-            response = post(url, headers={"x-goog-api-key": key}, json=body, timeout=90)
+            response = post(url, headers=headers, json=body, timeout=120)
         except httpx.HTTPError as error:
-            raise ServiceError("Could not reach Gemini. Check your internet connection.") from error
-        if response.status_code not in (429, 503) or delay is None:
+            raise ServiceError(f"Could not reach {name}. Check your internet connection.") from error
+        if response.status_code not in (429, 503, 529) or delay is None:
             break
-        print(f"  Gemini is busy or at its limit. Trying again in {delay} seconds...")
+        print(f"  {name} is busy or at its limit. Trying again in {delay} seconds...")
         wait(delay)
     if response.status_code != 200:
         try:
             reason = response.json()["error"]["message"]
         except (ValueError, KeyError, TypeError):
             reason = "no details given"
-        raise ServiceError(f"Gemini returned an error ({response.status_code}): {reason}")
+        raise ServiceError(f"{name} returned an error ({response.status_code}): {reason}")
+    return response.json()
+
+
+def ask_gemini(messages: list, client: httpx.Client | None = None, wait=time.sleep,
+               usage: dict | None = None) -> dict:
+    """Send the conversation and return Gemini's next message. Records tokens and model used."""
+    key = os.getenv("GEMINI_API_KEY")
+    if not key:
+        raise ServiceError("GEMINI_API_KEY is missing. Add it to your .env file.")
+    model = os.getenv("GEMINI_MODEL", "gemini-3.5-flash")
+    reply = send("Gemini", URL.format(model=model), {"x-goog-api-key": key}, {
+        "systemInstruction": {"parts": [{"text": RULES}]},
+        "contents": messages,
+        "tools": [{"functionDeclarations": TOOLS}],
+        "toolConfig": {"functionCallingConfig": {"mode": "ANY"}},
+        "generationConfig": {"temperature": 0},
+    }, client, wait)
+    if usage is not None:
+        # The model that really answered, which can differ from the one we asked for.
+        usage["model"] = reply.get("modelVersion", model)
+        usage["tokens"] = (usage.get("tokens", 0)
+                           + reply.get("usageMetadata", {}).get("totalTokenCount", 0))
     try:
-        reply = response.json()
-        if usage is not None:
-            usage["tokens"] = (usage.get("tokens", 0)
-                               + reply.get("usageMetadata", {}).get("totalTokenCount", 0))
         message = reply["candidates"][0]["content"]
         message["parts"]
-    except (ValueError, KeyError, IndexError, TypeError) as error:
+    except (KeyError, IndexError, TypeError) as error:
         raise AgentError("Gemini sent an empty reply. Please try again.") from error
     return message
 

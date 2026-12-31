@@ -32,6 +32,7 @@ def test_cases_are_balanced_even_when_stopped_early(cases):
 
 
 def reply(messages, usage):
+    usage["model"] = "test-model"
     usage["tokens"] = usage.get("tokens", 0) + 10
     payment_id = int(messages[0]["parts"][0]["text"].split("'id': ")[1].split(",")[0])
     return {"parts": [{"functionCall": {"name": "submit_report", "args": {
@@ -54,7 +55,7 @@ def test_stops_when_gemini_is_unavailable_then_carries_on(db, cases, tmp_path):
     run(db, cases[:6], path, ask=reply)
     rows = read_results(path)
     assert [int(r["id"]) for r in rows] == [c[0] for c in cases[:6]]
-    assert all(r["tokens"] == "10" for r in rows)
+    assert all(r["tokens"] == "10" and r["model"] == "test-model" for r in rows)
     assert summarise(rows)["right"] == 3  # always saying suspicious gets half right
 
 
