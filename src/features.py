@@ -18,7 +18,8 @@ WITH typical AS (
     FROM transactions WHERE split = 'train'
     GROUP BY payment_currency
 )
-SELECT t.payment_format,
+SELECT t.id,
+       t.payment_format,
        t.payment_currency,
        hour(t.ts)                                        AS hour,
        ln(1 + t.amount_paid::DOUBLE) - typical_amount    AS amount_vs_typical,
@@ -46,4 +47,6 @@ def load_split(db: duckdb.DuckDBPyConnection, split: str) -> tuple[pd.DataFrame,
         data[column] = pd.Categorical(
             data[column].where(data[column].isin(known)), categories=known
         )
+    # Rows are labelled by payment id, so a score can be traced back to its payment.
+    data = data.set_index("id")
     return data[FEATURES], data["is_laundering"]

@@ -11,6 +11,7 @@ from pathlib import Path
 
 import duckdb
 import numpy as np
+import pandas as pd
 from sklearn.metrics import average_precision_score, precision_recall_curve
 from xgboost import XGBClassifier
 
@@ -18,6 +19,7 @@ from src.features import FEATURES, load_split
 from src.load import DB_PATH
 
 RESULTS_PATH = Path("results/experiments.csv")
+FLAGGED_PATH = DB_PATH.parent / "flagged.csv"  # what the agent will investigate
 
 
 def best_threshold(answers, scores) -> float:
@@ -57,14 +59,18 @@ def show(name: str, result: dict) -> None:
 
 
 def save(name: str, pr_auc: float, result: dict) -> None:
+    """Add this experiment to the results file, replacing an earlier run of the same name."""
+    header = ["name", "features", "val_pr_auc", "precision", "recall", "f1"]
+    rows = []
+    if RESULTS_PATH.exists():
+        with RESULTS_PATH.open(newline="") as file:
+            rows = [row for row in csv.reader(file)][1:]
+    rows = [row for row in rows if row[0] != name]
+    rows.append([name, " ".join(FEATURES), f"{pr_auc:.4f}",
+                 *(f"{result[key]:.4f}" for key in ("precision", "recall", "f1"))])
     RESULTS_PATH.parent.mkdir(exist_ok=True)
-    is_new = not RESULTS_PATH.exists()
-    with RESULTS_PATH.open("a", newline="") as file:
-        writer = csv.writer(file)
-        if is_new:
-            writer.writerow(["name", "features", "val_pr_auc", "precision", "recall", "f1"])
-        writer.writerow([name, " ".join(FEATURES), f"{pr_auc:.4f}",
-                         *(f"{result[key]:.4f}" for key in ("precision", "recall", "f1"))])
+    with RESULTS_PATH.open("w", newline="") as file:
+        csv.writer(file).writerows([header, *rows])
 
 
 def main() -> None:
@@ -85,7 +91,8 @@ def main() -> None:
     model = train(x_train, y_train, x_val, y_val)
     scores = model.predict_proba(x_val)[:, 1]
     pr_auc = average_precision_score(y_val, scores)
-    result = evaluate(y_val, scores >= best_threshold(y_val, scores))
+    flagged = scores >= best_threshold(y_val, scores)
+    result = evaluate(y_val, flagged)
 
     print(f"\nValidation: {len(y_val):,} payments, {int(y_val.sum()):,} laundering\n")
     print(f"{'':<18} {'flagged':>9} {'caught':>7} {'precision':>10} {'recall':>8} {'F1':>8}")
@@ -100,6 +107,11 @@ def main() -> None:
     ):
         print(f"  {feature:<20} {share:.1%}")
     save(name, pr_auc, result)
+
+    # Only the id and score are saved. The agent must never see the right answer.
+    pd.DataFrame({"id": x_val.index[flagged], "score": scores[flagged]}).to_csv(
+        FLAGGED_PATH, index=False)
+    print(f"\nSaved {result['flagged']:,} flagged payments to {FLAGGED_PATH}")
 
 
 if __name__ == "__main__":

@@ -29,8 +29,8 @@ def test_the_answer_and_the_date_are_not_features():
 def test_typical_amount_comes_from_train_only(db):
     features, _ = load_split(db, "val")
     # Train's typical amount is 100, so val's huge payment must not shift it.
-    assert features["amount_vs_typical"][0] == pytest.approx(0)
-    assert features["amount_vs_typical"][1] > 5
+    assert features["amount_vs_typical"][3] == pytest.approx(0)
+    assert features["amount_vs_typical"][4] > 5
 
 
 def test_same_bank_and_same_account(db):
