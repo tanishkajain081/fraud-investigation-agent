@@ -8,7 +8,7 @@ from src.check import VERDICTS, problems
 from src.tools import Case
 
 URL = "https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-MAX_STEPS = 10
+MAX_STEPS = 15
 
 RULES = """You investigate payments that a fraud model flagged as possible money laundering.
 The model is often wrong, so do not assume the payment is suspicious.
@@ -78,21 +78,23 @@ class ServiceError(AgentError):
     """Gemini itself is unavailable, so the agent isn't to blame."""
 
 
-def send(name: str, url: str, headers: dict, body: dict, client=None, wait=time.sleep) -> dict:
+def send(name: str, url: str, headers: dict, body: dict, client=None, wait=time.sleep,
+         timeout: int = 120, hint: str = "Check your internet connection.") -> dict:
     """Post a request, waiting and retrying when the service is busy."""
     post = (client or httpx).post
     for delay in (5, 20, 60, None):
         try:
-            response = post(url, headers=headers, json=body, timeout=120)
+            response = post(url, headers=headers, json=body, timeout=timeout)
         except httpx.HTTPError as error:
-            raise ServiceError(f"Could not reach {name}. Check your internet connection.") from error
+            raise ServiceError(f"Could not reach {name}. {hint}") from error
         if response.status_code not in (429, 503, 529) or delay is None:
             break
         print(f"  {name} is busy or at its limit. Trying again in {delay} seconds...")
         wait(delay)
     if response.status_code != 200:
         try:
-            reason = response.json()["error"]["message"]
+            error = response.json()["error"]
+            reason = error if isinstance(error, str) else error["message"]
         except (ValueError, KeyError, TypeError):
             reason = "no details given"
         raise ServiceError(f"{name} returned an error ({response.status_code}): {reason}")
